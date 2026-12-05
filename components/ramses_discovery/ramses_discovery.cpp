@@ -1693,7 +1693,13 @@ std::string RamsesDiscoveryComponent::generate_json(uint32_t now_ms) const {
   // 2. Recent Decoded RF Packets (Live Traffic Stream)
   ss << "  \"packets\": [\n";
   bool first_pkt = true;
+  // Memory fix: only the newest few packets go in the page. The page is built in one std::stringstream, whose buffer
+  // doubles as it fills; past 32 KB it asks for a 64 KB block, which a small ESP32 cannot give, and the firmware aborts.
+  static constexpr size_t MAX_JSON_PACKETS = 20;
+  size_t json_pkt_count = 0;
   for (const auto &pkt : this->recent_packets_) {
+    if (json_pkt_count++ >= MAX_JSON_PACKETS)
+      break;
     if (!first_pkt) {
       ss << ",\n";
     }
@@ -1727,8 +1733,9 @@ std::string RamsesDiscoveryComponent::generate_json(uint32_t now_ms) const {
     ss << "]\n";
     ss << "    }";
   }
-  ss << "\n  ],\n";
-  ss << "  \"full_yaml\": \"" << json_escape(this->generate_yaml()) << "\"\n";
+  ss << "\n  ]\n";
+  // "full_yaml" (the whole config as one escaped string, ~4 KB and three more copies in memory) is no longer sent:
+  // the web page builds its YAML export from the per-device "yaml" fields.
   ss << "}\n";
 
   return ss.str();
